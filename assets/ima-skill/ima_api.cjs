@@ -152,7 +152,11 @@ async function imaApi(apiPath, body, options = {}) {
     lastCheckFile,
   };
 
-  if (apiPath !== 'openapi/check_skill_update') {
+  // This copy is pinned by dsh-plugin-ima-skills: a later upstream release must
+  // not start blocking the bundled scripts, so the (daily) check only runs when
+  // it is asked for explicitly via `--force-update-check` or
+  // IMA_FORCE_UPDATE_CHECK=1.
+  if (apiPath !== 'openapi/check_skill_update' && forceCheck) {
     await checkSkillUpdateIfNeeded(requestOptions);
   }
 
