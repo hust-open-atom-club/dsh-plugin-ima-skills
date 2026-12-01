@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "ima skill",
+    "description": "Ships the official `ima-skill`: search, browse, create, and append ima notes; upload files or web pages to ima knowledge bases and search them. The plugin adds an `ima` tool and one-time credential resolution for the Client ID and API Key.",
+    "detail": "docs/DETAIL.md"
+  }
+}

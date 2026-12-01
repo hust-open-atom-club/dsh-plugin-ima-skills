@@ -1,0 +1,65 @@
+{
+  "name": "@hust-open-atom-club/dsh-plugin-ima-skills",
+  "version": "0.2.0",
+  "description": "DeepSeek Harness plugin that registers the official IMA (ima.qq.com) skill, an `ima` tool with credential resolution, and a plugin-page card for saving and checking the credentials.",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "core.js",
+    "routes.js",
+    "client.js",
+    "assets",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "docs",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "agent-plugin",
+    "skill",
+    "ima",
+    "ima-skill",
+    "notes",
+    "knowledge-base"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hust-open-atom-club/dsh-plugin-ima-skills.git"
+  },
+  "homepage": "https://github.com/hust-open-atom-club/dsh-plugin-ima-skills#readme",
+  "bugs": {
+    "url": "https://github.com/hust-open-atom-club/dsh-plugin-ima-skills/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-runtime",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-ui-primitives"
+      ]
+    }
+  }
+}
