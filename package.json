@@ -2,7 +2,7 @@
   "name": "@hust-open-atom-club/dsh-plugin-ima-skills",
   "version": "0.2.0",
   "description": "DeepSeek Harness plugin that registers the official IMA (ima.qq.com) skill, an `ima` tool with credential resolution, and a plugin-page card for saving and checking the credentials.",
-  "license": "GPL-3.0-only",
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=20"

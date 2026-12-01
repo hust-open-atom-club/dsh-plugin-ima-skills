@@ -59,6 +59,6 @@ Loader 行（`ima-skills`）的 `config` 支持：
 
 ## 来源与许可
 
-- 插件代码：GPL-3.0-only（见 [LICENSE](LICENSE)）。
+- 插件代码：MIT（见 [LICENSE](LICENSE)），版权行 `Copyright (c) 2026 HUST OpenAtom Club and the dsh-plugin-ima-skills contributors`。
 - `assets/ima-skill/`：腾讯 ima 官方发布的 `ima-skills-1.1.10.zip` 内容，来源与改造点见 [assets/ima-skill/SOURCE.md](assets/ima-skill/SOURCE.md)。版权归腾讯，使用需遵守 ima 服务条款，本仓库不主张对其的任何权利。
 - `icon.svg`：取自 ima 官方站点图标（`fe-static.ima.myqcloud.com/ima/assets/chat/favicon.svg`），仅用于标识本插件对接的服务；「ima」是腾讯的商标，本插件与腾讯无隶属关系。
