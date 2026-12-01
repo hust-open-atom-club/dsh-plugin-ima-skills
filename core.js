@@ -138,6 +138,81 @@ export async function resolveCredentials(ctx) {
 }
 
 /**
+ * Enumerate, without reading any secret, which source layers hold a value for
+ * one credential: the DSH store (with the provider's masked preview), the
+ * launch environment by variable name, and the compatibility file.
+ *
+ * @param {import('@deepseek-ai/cordis').Context} ctx - plugin context.
+ * @param {readonly string[]} refs - environment-variable style names, in order.
+ * @param {string} file - compatibility file for this credential.
+ * @returns {Promise<{ store: { ref: string, masked: string | null } | null, env: string | null, file: string | null }>} layers.
+ */
+export async function describeLayers(ctx, refs, file) {
+  const credentials = typeof ctx.get === 'function' ? ctx.get('credentials') : undefined
+  let store = null
+  if (credentials !== undefined && typeof credentials.describe === 'function') {
+    for (const ref of refs) {
+      try {
+        const info = await credentials.describe(ref)
+        if (info !== undefined && info.configured === true) {
+          store = { ref, masked: typeof info.masked === 'string' ? info.masked : null }
+          break
+        }
+      } catch {
+        // An unavailable provider simply contributes no store layer.
+      }
+    }
+  }
+  let env = null
+  for (const ref of refs) {
+    const value = process.env[ref]
+    if (typeof value === 'string' && value !== '') {
+      env = ref
+      break
+    }
+  }
+  let filePath = null
+  try {
+    if (readFileSync(file, 'utf8').trim() !== '') filePath = file
+  } catch {
+    // Absent compatibility file: no layer.
+  }
+  return { store, env, file: filePath }
+}
+
+/**
+ * Copy the best non-store value into the DSH store. The value travels from
+ * process memory to the provider and is never returned to a caller.
+ *
+ * @param {import('@deepseek-ai/cordis').Context} ctx - plugin context.
+ * @param {{ refs: readonly string[], file: string, storeRef: string }} target - credential to promote.
+ * @returns {Promise<'saved' | 'no-store' | 'no-source'>} outcome.
+ */
+export async function saveFromLayer(ctx, target) {
+  const credentials = typeof ctx.get === 'function' ? ctx.get('credentials') : undefined
+  if (credentials === undefined || typeof credentials.set !== 'function') return 'no-store'
+  let value = null
+  for (const ref of target.refs) {
+    const candidate = process.env[ref]
+    if (typeof candidate === 'string' && candidate !== '') {
+      value = candidate
+      break
+    }
+  }
+  if (value === null) {
+    try {
+      const fromFile = readFileSync(target.file, 'utf8').trim()
+      if (fromFile !== '') value = fromFile
+    } catch {
+      // No file layer either.
+    }
+  }
+  if (value === null) return 'no-source'
+  await credentials.set(target.storeRef, value)
+  return 'saved'
+}
+
+/**
  * Report both stored references without exposing either value.
  *
  * @param {import('@deepseek-ai/cordis').Context} ctx - plugin context.

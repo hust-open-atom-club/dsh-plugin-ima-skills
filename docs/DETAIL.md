@@ -19,9 +19,9 @@
 
 ## 插件页凭据卡片
 
-插件行的配置页有一张「IMA 凭据」卡片：显示两个凭证当前生效的来源与脱敏预览，提供两个只写输入框（Client ID / API Key）与「保存」「清除已存储」，以及一个「验证连接」按钮——它用当前生效的凭证发一次 `openapi/note/v1/list_notebook`（`limit=1`，只读），把 HTTP 状态与业务 `code` 显示出来。
+插件行的配置页有一张「IMA 凭据」卡片：顶部一条生效状态说明当前哪一层在生效以及优先级；每个字段标出被覆盖的来源；两个只写输入框（Client ID / API Key）保存进 DSH 凭据库，覆盖已存值要二次确认；凭据库为空但环境变量/文件里有值时，可直接「导入」进凭据库；「验证连接」用当前生效凭证发一次 `openapi/note/v1/list_notebook`（`limit=1`，只读），显示 HTTP 状态与业务 `code`。
 
-卡片走四条本机回环接口：`GET /dsh-plugin-ima-skills/status`、`POST /dsh-plugin-ima-skills/save`、`POST /dsh-plugin-ima-skills/clear`、`POST /dsh-plugin-ima-skills/verify`。四条都要求回环 socket、回环 Host 头与同源 `Origin`，且响应里不会出现任何明文密钥。
+卡片走五条本机回环接口：`GET /dsh-plugin-ima-skills/status`、`POST /dsh-plugin-ima-skills/save`、`POST /dsh-plugin-ima-skills/import`、`POST /dsh-plugin-ima-skills/clear`、`POST /dsh-plugin-ima-skills/verify`。五条都要求回环 socket、回环 Host 头与同源 `Origin`，且响应里不会出现任何明文密钥（`import` 的值在 host 内部从环境变量/文件传入凭据缝，不经过浏览器）。
 
 ## 边界
 
