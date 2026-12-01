@@ -25,6 +25,7 @@
    - 原因：单条 argv 在 Linux 上约 128 KiB 上限，96 KiB 以上的图片会在 `spawnSync` 阶段 `E2BIG` 失败，而脚本本身允许 3 MiB。
    - 命令行传 body 的旧写法仍然可用，接口语义未变。
    - 每日更新检查改为**显式触发**（`--force-update-check` 或 `IMA_FORCE_UPDATE_CHECK=1`）：插件固定内置版本，上游发版不应把随包的脚本卡在 `-200`。
+   - `note-images.cjs` 的下载超时现在覆盖响应体读取（原来只覆盖响应头）；`--url` 依赖的 `openapi/mcp_cloud_agent/*` 需要 ima 应用会话，OpenAPI 凭证无法调用，失败时改为给出明确提示。
 4. 未改动：`notes/references/api.md`、`knowledge-base/references/api.md`、`knowledge-base/scripts/*.cjs`、`meta.json`。
 
 ## 升级方式

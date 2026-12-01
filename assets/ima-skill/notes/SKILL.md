@@ -87,7 +87,7 @@ node "$SKILL_DIR/notes/scripts/note-images.cjs" \
   --note-id "笔记ID" --file "/path/to/content.md"
 ```
 
-短内容可用 `--content`；不要把 Base64 直接拼进 shell。`--url <图片路径>` 仅用于本地图片获取临时 `download_url`，不接受远程 URL；该模式同样执行原始预检和大小限制。所有图片处理均不调用 knowledge-base。
+短内容可用 `--content`；不要把 Base64 直接拼进 shell。`--url <图片路径>` 仅用于本地图片获取临时 `download_url`，不接受远程 URL；该模式同样执行原始预检和大小限制。注意 `--url` 依赖 ima 应用会话接口（`openapi/mcp_cloud_agent/*`），DSH 的 OpenAPI 凭证调不通，会直接报错并提示改用 `--note-id --file`。所有图片处理均不调用 knowledge-base。
 
 ## 常用工作流
 

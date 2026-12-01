@@ -130,26 +130,39 @@ async function fetchRemoteImage(source) {
       signal: controller.signal,
     });
   } catch (error) {
+    clearTimeout(timeout);
     if (error.name === 'AbortError') throw new Error(`Remote image download timed out: ${source}`);
     throw new Error(`Remote image download failed: ${source}`);
+  }
+
+  // The deadline stays armed while the body streams in: a server that sends
+  // headers and then stalls must still time out.
+  try {
+    if (!response.ok) throw new Error(`Remote image request failed with HTTP ${response.status}: ${source}`);
+    const contentType = (response.headers.get('content-type') || '').split(';', 1)[0].trim().toLowerCase();
+    if (contentType && !IMAGE_TYPES.has(contentType) && contentType !== 'application/octet-stream') {
+      throw new Error(`Remote response is not an image (${contentType}): ${source}`);
+    }
+    const contentLength = Number(response.headers.get('content-length'));
+    if (Number.isFinite(contentLength) && contentLength >= MAX_FILE_SIZE) {
+      throw new Error(`Remote image must be smaller than 3MiB: ${source}`);
+    }
+
+    let data;
+    try {
+      data = await readResponseBody(response, source);
+    } catch (error) {
+      if (error.name === 'AbortError' || controller.signal.aborted) {
+        throw new Error(`Remote image download timed out: ${source}`);
+      }
+      throw error;
+    }
+    const detectedType = assertImageType(data, IMAGE_TYPES.has(contentType) ? contentType : '', source);
+    assertImageSize(data, source);
+    return { contentType: detectedType, data };
   } finally {
     clearTimeout(timeout);
   }
-
-  if (!response.ok) throw new Error(`Remote image request failed with HTTP ${response.status}: ${source}`);
-  const contentType = (response.headers.get('content-type') || '').split(';', 1)[0].trim().toLowerCase();
-  if (contentType && !IMAGE_TYPES.has(contentType) && contentType !== 'application/octet-stream') {
-    throw new Error(`Remote response is not an image (${contentType}): ${source}`);
-  }
-  const contentLength = Number(response.headers.get('content-length'));
-  if (Number.isFinite(contentLength) && contentLength >= MAX_FILE_SIZE) {
-    throw new Error(`Remote image must be smaller than 3MiB: ${source}`);
-  }
-
-  const data = await readResponseBody(response, source);
-  const detectedType = assertImageType(data, IMAGE_TYPES.has(contentType) ? contentType : '', source);
-  assertImageSize(data, source);
-  return { contentType: detectedType, data };
 }
 
 function toDataUrl(image) {
@@ -242,6 +255,13 @@ async function main() {
       if (typeof access.download_url !== 'string' || !access.download_url) throw new Error('response did not contain data.download_url.');
       process.stdout.write(`${access.download_url}\n`);
     } catch (error) {
+      // `openapi/mcp_cloud_agent/*` belongs to the ima app session surface; an
+      // OpenAPI key cannot call it ("session ID is required"). Say so instead of
+      // reporting a bare backend error.
+      if (/session/i.test(String(error.message))) {
+        fail('--url 依赖 ima 应用会话接口（openapi/mcp_cloud_agent/*），OpenAPI 凭证无法调用。'
+          + '把图片留在 Markdown 里，用 --note-id <id> --file <md> 直接写入笔记即可。');
+      }
       fail(`Image URL conversion failed: ${error.message}`);
     } finally {
       if (normalized) fs.rmSync(normalized.tempDirectory, { recursive: true, force: true });

@@ -256,8 +256,18 @@ window.__ModuleLoader__.load({
           }, '清除已存储')))
 
       if (store === null) {
-        return h('div', { style: styles.card }, h('p', { style: styles.title }, 'IMA 凭据'),
-          h('p', { style: styles.hint }, '正在读取凭据状态…'))
+        // The first `/status` either lands or fails; a failed read must not look
+        // like a read still in flight.
+        return h('div', { style: styles.card },
+          h('p', { style: styles.title }, 'IMA 凭据'),
+          error === null
+            ? h('p', { style: styles.hint }, '正在读取凭据状态…')
+            : h('p', { style: styles.bad }, `读取凭据状态失败：${error}`),
+          error === null ? null : h('button', {
+            style: styles.button,
+            type: 'button',
+            onClick: () => { setError(null); void refresh() },
+          }, '重试'))
       }
 
       return h('div', { style: styles.card },
