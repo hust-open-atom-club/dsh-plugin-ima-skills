@@ -166,6 +166,36 @@ describe('credential api', () => {
     await assert.rejects(() => api.importFrom({ field: 'nope' }), /field 必须是/)
   })
 
+  it('imports a provider .env value instead of the compatibility file', async () => {
+    const dotenvProvider = {
+      async resolve(ref) {
+        if (ref === 'IMA_OPENAPI_APIKEY') return { value: 'from-dotenv', source: 'project-env' }
+        return undefined
+      },
+      async describe(ref) {
+        if (ref === 'IMA_OPENAPI_APIKEY') return { configured: true, source: 'project-env', writable: true }
+        return { configured: false, writable: true }
+      },
+      async set(ref, value) {
+        credentials.store.set(ref, value)
+      },
+      async unset(ref) {
+        credentials.store.delete(ref)
+      },
+    }
+    const routes = await import('../routes.js')
+    const scoped = routes.createCredentialApi(
+      /** @type {any} */ ({ get: (name) => (name === 'credentials' ? dotenvProvider : undefined) }),
+      { baseUrl: `http://127.0.0.1:${imaPort}`, timeoutMs: 2000, maxOutputBytes: 65536 },
+    )
+    // The compatibility file holds `file-key`; the .env value must win.
+    writeFileSync(join(home, '.config', 'ima', 'api_key'), 'file-key\n')
+    const imported = await scoped.importFrom({ field: 'apiKey' })
+    assert.equal(imported.imported.apiKey, 'saved')
+    assert.equal(credentials.store.get('IMA_OPENAPI_APIKEY'), 'from-dotenv')
+    credentials.store.delete('IMA_OPENAPI_APIKEY')
+  })
+
   it('rejects an unknown clear target and accepts both', async () => {
     await assert.rejects(() => api.clear({ field: 'nope' }), /field 必须是/)
     const status = await api.clear({ field: 'both' })

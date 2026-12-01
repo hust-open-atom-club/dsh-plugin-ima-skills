@@ -202,11 +202,30 @@ export async function saveFromLayer(ctx, target) {
   const credentials = typeof ctx.get === 'function' ? ctx.get('credentials') : undefined
   if (credentials === undefined || typeof credentials.set !== 'function') return 'no-store'
   let value = null
-  for (const ref of target.refs) {
-    const candidate = process.env[ref]
-    if (typeof candidate === 'string' && candidate !== '') {
-      value = candidate
-      break
+  // A `.env` entry is only visible through the provider, so ask it first: it
+  // applies the same precedence as a normal call, and a value it already stores
+  // is skipped (nothing to promote).
+  if (typeof credentials.resolve === 'function') {
+    for (const ref of target.refs) {
+      try {
+        const resolved = await credentials.resolve(ref)
+        if (resolved !== undefined && resolved.source !== 'file'
+          && typeof resolved.value === 'string' && resolved.value !== '') {
+          value = resolved.value
+          break
+        }
+      } catch {
+        // Fall through to the process environment and the file.
+      }
+    }
+  }
+  if (value === null) {
+    for (const ref of target.refs) {
+      const candidate = process.env[ref]
+      if (typeof candidate === 'string' && candidate !== '') {
+        value = candidate
+        break
+      }
     }
   }
   if (value === null) {
