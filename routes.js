@@ -80,7 +80,10 @@ class HttpError extends Error {
  */
 function labelLayers(layers) {
   return {
+    // A value stored under the legacy alias still counts as stored.
+    stored: layers.store !== null,
     store: layers.store === null ? null : layers.store.masked ?? '已保存',
+    storedRef: layers.store === null ? null : layers.store.ref,
     env: layers.env,
     dotenv: layers.dotenv === null ? null : layers.dotenv.source,
     file: layers.file,
@@ -153,12 +156,19 @@ export function createCredentialApi(ctx, config) {
   const clear = async (body) => {
     const credentials = requireStore('unset')
     const field = body.field
-    if (field === 'clientId') await credentials.unset(FIELDS.clientId.storeRef)
-    else if (field === 'apiKey') await credentials.unset(FIELDS.apiKey.storeRef)
-    else if (field === 'both') {
-      await credentials.unset(FIELDS.clientId.storeRef)
-      await credentials.unset(FIELDS.apiKey.storeRef)
-    } else throw new HttpError(400, 'field 必须是 clientId、apiKey 或 both')
+    const targets = field === 'clientId'
+      ? [FIELDS.clientId]
+      : field === 'apiKey'
+        ? [FIELDS.apiKey]
+        : field === 'both'
+          ? [FIELDS.clientId, FIELDS.apiKey]
+          : []
+    if (targets.length === 0) throw new HttpError(400, 'field 必须是 clientId、apiKey 或 both')
+    // A value stored under the legacy alias has to go as well, otherwise the
+    // reference stays configured and the card keeps reporting it.
+    for (const target of targets) {
+      for (const ref of target.refs) await credentials.unset(ref)
+    }
     return status()
   }
 
@@ -175,8 +185,11 @@ export function createCredentialApi(ctx, config) {
     if (targets.length === 0) throw new HttpError(400, 'field 必须是 clientId、apiKey 或 both')
     const imported = {}
     for (const [name, field] of targets) {
-      const outcome = await saveFromLayer(ctx, field)
-      imported[name] = outcome
+      const fieldLayers = await describeLayers(ctx, field.refs, field.file)
+      // Importing over a stored value (canonical or alias) would hide the one in
+      // place without saying so; the card saves or clears instead.
+      if (fieldLayers.store !== null) throw new HttpError(400, `凭据库里已经存有 ${field.label}，请先清除或直接覆盖保存`)
+      imported[name] = await saveFromLayer(ctx, field)
     }
     if (!Object.values(imported).includes('saved')) throw new HttpError(400, '当前没有可导入的环境变量或文件值')
     return { ...(await status()), imported }

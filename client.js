@@ -223,7 +223,6 @@ window.__ModuleLoader__.load({
       const effective = status.effective ?? {}
       const layers = status.layers ?? {}
       const shadowed = status.shadowed ?? {}
-      const refs = store === null || store.refs === undefined ? {} : store.refs
 
       /**
        * Run one action and keep the card's notices in step.
@@ -280,12 +279,12 @@ window.__ModuleLoader__.load({
       })
 
       const renderField = (field) => {
-        const info = refs[field.key === 'clientId' ? 'IMA_OPENAPI_CLIENTID' : 'IMA_OPENAPI_APIKEY']
-        // `stored` is the provider-managed layer only: an exported variable or a
-        // `.env` entry leaves the reference unset, and the card must say so.
-        const stored = info !== undefined && info.stored === true
-        const storeMasked = stored && typeof info.masked === 'string' ? info.masked : null
-        const importText = importLabel(layers[field.key])
+        const layer = layers[field.key]
+        // `stored` is the provider-managed layer only, under either reference
+        // name, so an exported variable or a `.env` entry leaves it false.
+        const stored = layer !== undefined && layer.stored === true
+        const storeMasked = stored && typeof layer.store === 'string' && layer.store !== '已保存' ? layer.store : null
+        const importText = importLabel(layer)
         const draft = drafts[field.key]
         const shadow = Array.isArray(shadowed[field.key]) ? shadowed[field.key] : []
         const confirmable = pending === field.key

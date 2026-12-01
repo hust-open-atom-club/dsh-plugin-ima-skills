@@ -161,8 +161,8 @@ describe('credential api', () => {
     const imported = await api.importFrom({ field: 'clientId' })
     assert.equal(imported.imported.clientId, 'saved')
     assert.equal(credentials.store.get('IMA_OPENAPI_CLIENTID'), 'file-client')
-    const again = await api.importFrom({ field: 'clientId' })
-    assert.equal(again.ok, true)
+    // The value is stored now, so a second import refuses instead of hiding it.
+    await assert.rejects(() => api.importFrom({ field: 'clientId' }), /已经存有 Client ID/)
     await assert.rejects(() => api.importFrom({ field: 'nope' }), /field 必须是/)
   })
 
@@ -194,6 +194,19 @@ describe('credential api', () => {
     assert.equal(imported.imported.apiKey, 'saved')
     assert.equal(credentials.store.get('IMA_OPENAPI_APIKEY'), 'from-dotenv')
     credentials.store.delete('IMA_OPENAPI_APIKEY')
+  })
+
+  it('treats a value stored under the legacy alias as stored', async () => {
+    // The provider only knows the alias; the card must not offer an import that
+    // would hide it, and clearing has to remove it.
+    credentials.store.set('IMA_CLIENT_ID', 'aliased-client')
+    let status = await api.status()
+    assert.equal(status.layers.clientId.stored, true)
+    assert.equal(status.effective.clientId, 'credential:file')
+    await assert.rejects(() => api.importFrom({ field: 'clientId' }), /已经存有 Client ID/)
+    status = await api.clear({ field: 'clientId' })
+    assert.equal(credentials.store.has('IMA_CLIENT_ID'), false)
+    assert.equal(status.layers.clientId.stored, false)
   })
 
   it('rejects an unknown clear target and accepts both', async () => {
