@@ -67,6 +67,41 @@ node --test test/*.test.js
 
 在 DSH 的 **插件** 页面用 **添加插件** 选择本目录，或用 `plugin_manager` 的 `install_bundle` 指向本目录。安装后新会话即可使用。
 
+## 发布
+
+发布由 GitHub Actions 的 npm trusted publishing（OIDC）完成：CI 里没有 `NPM_TOKEN`，也不需要一次性密码。
+
+1. 改 `package.json` 的 `version` 并合并到 `main`。
+2. 在 GitHub 上以该版本号打 tag 并发布 Release（tag 形如 `v0.2.1`，需与 `version` 一致）。
+3. `.github/workflows/publish.yml` 由 Release 触发（也可在 Actions 页手动运行）：先跑测试，再检查该版本是否已发布，未发布则执行 `npm publish --provenance`。同一版本重复触发会跳过；手动运行只允许在 `main` 上进行。
+
+**首次发布是唯一的例外。** npm 要求包已存在于 registry 才能配置 trusted publisher，所以第一版必须手动发布一次：
+
+```bash
+npm login
+npm publish --access public
+```
+
+发布后到包的 Settings → Trusted publishing（https://www.npmjs.com/package/@hust-open-atom-club/dsh-plugin-ima-skills/access）添加：
+
+| 字段 | 值 |
+| --- | --- |
+| Provider | GitHub Actions |
+| Repository | `hust-open-atom-club/dsh-plugin-ima-skills` |
+| Workflow | `publish.yml` |
+| Environment | 留空 |
+
+等价命令行（需要交互式登录与 2FA）：
+
+```bash
+npm trust github @hust-open-atom-club/dsh-plugin-ima-skills \
+  --repo hust-open-atom-club/dsh-plugin-ima-skills \
+  --file publish.yml \
+  --allow-publish
+```
+
+之后每次发 Release 都由 CI 自动发布并附带 provenance。建议同时在包的 Publishing access 页选择「Require two-factor authentication and disallow tokens」，彻底关掉长期 token 这条路径。
+
 ## 来源与许可
 
 - 插件代码：MIT（见 [LICENSE](LICENSE)），版权行 `Copyright (c) 2026 HUST OpenAtom Club and the dsh-plugin-ima-skills contributors`。
