@@ -150,25 +150,35 @@ export async function resolveCredentials(ctx) {
 export async function describeLayers(ctx, refs, file) {
   const credentials = typeof ctx.get === 'function' ? ctx.get('credentials') : undefined
   let store = null
+  let env = null
+  let dotenv = null
   if (credentials !== undefined && typeof credentials.describe === 'function') {
     for (const ref of refs) {
       try {
         const info = await credentials.describe(ref)
-        if (info !== undefined && info.configured === true) {
+        if (info === undefined || info.configured !== true) continue
+        // The provider reports the layer that supplied the value: `file` is the
+        // store it manages, while an exported variable or a `.env` entry is not
+        // stored at all and must not be presented as a saved credential.
+        const source = typeof info.source === 'string' ? info.source : ''
+        if (source === 'file') {
           store = { ref, masked: typeof info.masked === 'string' ? info.masked : null }
           break
         }
+        if (source === 'env' && env === null) env = ref
+        if ((source === 'project-env' || source === 'user-env') && dotenv === null) dotenv = { ref, source }
       } catch {
         // An unavailable provider simply contributes no store layer.
       }
     }
   }
-  let env = null
-  for (const ref of refs) {
-    const value = process.env[ref]
-    if (typeof value === 'string' && value !== '') {
-      env = ref
-      break
+  if (env === null) {
+    for (const ref of refs) {
+      const value = process.env[ref]
+      if (typeof value === 'string' && value !== '') {
+        env = ref
+        break
+      }
     }
   }
   let filePath = null
@@ -177,7 +187,7 @@ export async function describeLayers(ctx, refs, file) {
   } catch {
     // Absent compatibility file: no layer.
   }
-  return { store, env, file: filePath }
+  return { store, env, dotenv, file: filePath }
 }
 
 /**
@@ -226,9 +236,18 @@ export async function describeCredentials(ctx) {
   const refs = {}
   for (const ref of [CLIENT_ID_STORE_REF, API_KEY_STORE_REF]) {
     try {
-      refs[ref] = await credentials.describe(ref)
+      const info = await credentials.describe(ref)
+      const source = typeof info.source === 'string' ? info.source : ''
+      // Only the provider-managed layer counts as "stored"; an exported variable
+      // or a `.env` entry leaves the reference unset in the store.
+      const stored = info.configured === true && source === 'file'
+      refs[ref] = {
+        stored,
+        writable: info.writable === true,
+        ...(stored && typeof info.masked === 'string' ? { masked: info.masked } : {}),
+      }
     } catch (error) {
-      refs[ref] = { configured: false, writable: false, error: error instanceof Error ? error.message : String(error) }
+      refs[ref] = { stored: false, writable: false, error: error instanceof Error ? error.message : String(error) }
     }
   }
   const writable = Object.values(refs).some(info => /** @type {{writable?: boolean}} */ (info).writable === true)

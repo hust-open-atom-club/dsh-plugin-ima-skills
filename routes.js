@@ -5,7 +5,8 @@
  * own, so the host offers five routes under one prefix:
  *
  *   GET  /dsh-plugin-ima-skills/status   - which layers hold a value, which one
- *                                          is in effect, and the store's masked
+ *                                          is in effect, whether the reference is
+ *                                          actually stored, and the store's masked
  *                                          preview. No secret ever crosses.
  *   POST /dsh-plugin-ima-skills/save     - store a Client ID and/or API Key in the
  *                                          DSH credential store.
@@ -81,6 +82,7 @@ function labelLayers(layers) {
   return {
     store: layers.store === null ? null : layers.store.masked ?? '已保存',
     env: layers.env,
+    dotenv: layers.dotenv === null ? null : layers.dotenv.source,
     file: layers.file,
   }
 }
@@ -229,13 +231,11 @@ function shadowedOf(layers, effective) {
   const winner = effective ?? ''
   // The provider names its own layers: `file` is the store it manages, `env` is
   // the launch environment, and `project-env` / `user-env` are `.env` fallbacks.
-  const envInEffect = winner === 'credential:env'
-    || winner === 'credential:project-env'
-    || winner === 'credential:user-env'
-    || winner.startsWith('env:')
+  const envInEffect = winner === 'credential:env' || winner.startsWith('env:')
   const shadowed = []
   if (layers.store !== null && !winner.startsWith('credential:file')) shadowed.push('DSH 凭据库')
   if (layers.env !== null && !envInEffect) shadowed.push(`环境变量 ${layers.env}`)
+  if (layers.dotenv !== null && winner !== `credential:${layers.dotenv.source}`) shadowed.push(`.env（${layers.dotenv.source}）`)
   if (layers.file !== null && !winner.startsWith('file:')) shadowed.push(layers.file)
   return shadowed
 }

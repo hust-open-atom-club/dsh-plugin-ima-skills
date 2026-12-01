@@ -121,6 +121,33 @@ describe('credential api', () => {
     delete process.env.IMA_OPENAPI_CLIENTID
   })
 
+  it('does not present an exported variable as a stored credential', async () => {
+    const envOnly = {
+      async resolve(ref) {
+        return ref === 'IMA_OPENAPI_CLIENTID' ? { value: 'exported-client', source: 'env' } : undefined
+      },
+      async describe(ref) {
+        return ref === 'IMA_OPENAPI_CLIENTID'
+          ? { configured: true, source: 'env', writable: true }
+          : { configured: false, writable: true }
+      },
+      async set() {},
+      async unset() {},
+    }
+    const routes = await import('../routes.js')
+    const scoped = routes.createCredentialApi(
+      /** @type {any} */ ({ get: (name) => (name === 'credentials' ? envOnly : undefined) }),
+      { baseUrl: `http://127.0.0.1:${imaPort}`, timeoutMs: 2000, maxOutputBytes: 65536 },
+    )
+    const status = await scoped.status()
+    assert.equal(status.effective.clientId, 'credential:env')
+    assert.equal(status.store.refs.IMA_OPENAPI_CLIENTID.stored, false)
+    assert.equal(status.layers.clientId.store, null)
+    assert.equal(status.layers.clientId.env, 'IMA_OPENAPI_CLIENTID')
+    // The env layer is the one in effect, so it must not be reported as shadowed.
+    assert.equal(status.shadowed.clientId.some(entry => entry.startsWith('环境变量')), false)
+  })
+
   it('saves only a non-empty value and never echoes it', async () => {
     const status = await api.save({ apiKey: '  typed-key  ' })
     assert.equal(status.ok, true)
@@ -142,7 +169,7 @@ describe('credential api', () => {
   it('rejects an unknown clear target and accepts both', async () => {
     await assert.rejects(() => api.clear({ field: 'nope' }), /field 必须是/)
     const status = await api.clear({ field: 'both' })
-    assert.equal(status.store.refs.IMA_OPENAPI_CLIENTID.configured, false)
+    assert.equal(status.store.refs.IMA_OPENAPI_CLIENTID.stored, false)
   })
 
   it('maps a business failure to ok:false with its diagnostics', async () => {

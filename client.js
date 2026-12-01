@@ -31,6 +31,11 @@ window.__ModuleLoader__.load({
      */
     function sourceLabel(source) {
       if (typeof source !== 'string' || source === '') return '未配置'
+      // The provider's own layer ids: only `file` is the store it manages.
+      if (source === 'credential:file') return 'DSH 凭据库'
+      if (source === 'credential:env') return '环境变量'
+      if (source === 'credential:project-env') return '.env（项目）'
+      if (source === 'credential:user-env') return '.env（用户）'
       if (source.startsWith('credential:')) return 'DSH 凭据库'
       if (source.startsWith('env:')) return `环境变量 ${source.slice('env:'.length)}`
       if (source.startsWith('file:')) return '~/.config/ima 文件'
@@ -45,8 +50,22 @@ window.__ModuleLoader__.load({
      */
     function shadowLabel(layer) {
       if (layer === 'DSH 凭据库') return 'DSH 凭据库'
-      if (layer.startsWith('环境变量 ')) return layer
+      if (layer.startsWith('环境变量 ') || layer.startsWith('.env')) return layer
       return '~/.config/ima 文件'
+    }
+
+    /**
+     * Name the layer an import would come from.
+     *
+     * @param {{ env?: string | null, dotenv?: string | null, file?: string | null } | undefined} layer - layer labels.
+     * @returns {string | null} button text, or null when there is nothing to import.
+     */
+    function importLabel(layer) {
+      if (layer === undefined) return null
+      if (layer.env != null) return '从环境变量导入'
+      if (layer.dotenv != null) return '从 .env 导入'
+      if (layer.file != null) return '从文件导入'
+      return null
     }
 
     async function request(path, body) {
@@ -262,9 +281,11 @@ window.__ModuleLoader__.load({
 
       const renderField = (field) => {
         const info = refs[field.key === 'clientId' ? 'IMA_OPENAPI_CLIENTID' : 'IMA_OPENAPI_APIKEY']
-        const stored = info !== undefined && info.configured === true
+        // `stored` is the provider-managed layer only: an exported variable or a
+        // `.env` entry leaves the reference unset, and the card must say so.
+        const stored = info !== undefined && info.stored === true
         const storeMasked = stored && typeof info.masked === 'string' ? info.masked : null
-        const importable = !stored && (layers[field.key]?.env != null || layers[field.key]?.file != null)
+        const importText = importLabel(layers[field.key])
         const draft = drafts[field.key]
         const shadow = Array.isArray(shadowed[field.key]) ? shadowed[field.key] : []
         const confirmable = pending === field.key
@@ -314,13 +335,13 @@ window.__ModuleLoader__.load({
                     else void saveField(field, draft)
                   },
                 }, '保存'),
-            importable
+            !stored && importText !== null
               ? h('button', {
                   style: styles.button,
                   type: 'button',
                   disabled: !writable || busy !== null,
                   onClick: () => importField(field),
-                }, `从${layers[field.key]?.env != null ? '环境变量' : '文件'}导入`)
+                }, importText)
               : null,
             stored
               ? h('button', {
