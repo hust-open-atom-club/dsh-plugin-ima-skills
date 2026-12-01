@@ -158,9 +158,12 @@ function toDataUrl(image) {
 
 function callImaApi(apiPath, body) {
   try {
-    const output = execFileSync(process.execPath, [API_SCRIPT, apiPath, JSON.stringify(body), '{}'], {
+    // The body travels on stdin ("-"): a data URL of a 3 MiB image is far past
+    // the size a single spawned argument can carry on Linux.
+    const output = execFileSync(process.execPath, [API_SCRIPT, apiPath, '-', '{}'], {
       encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
+      input: JSON.stringify(body),
+      stdio: ['pipe', 'pipe', 'pipe'],
     });
     const response = JSON.parse(output);
     if (response.code !== 0) throw new Error(response.msg || `API returned code ${response.code}`);

@@ -11,7 +11,7 @@
 
 ## 相对官方包改动
 
-只改了调用约定与凭证章节，接口文档、字段表、错误码、脚本保持原样：
+改动集中在调用约定、凭证章节与图片请求体的传输方式；接口文档、字段表、错误码保持不变：
 
 1. `SKILL.md`
    - 「Credential Check」改为 DSH 的凭证解析说明（凭据库 → 环境变量 → `~/.config/ima`），去掉 OpenClaw 的 `!` 前置命令。
@@ -20,8 +20,12 @@
    - 保留强制 UTF-8 编码规则（notes 写入）。
 2. `notes/SKILL.md`、`knowledge-base/SKILL.md`
    - 各自在开头加一句映射说明：文档中的 `ima_api "<api_path>" '<body>'` 是等价示意，实际用 `ima` 工具执行。
-3. 未改动：`ima_api.cjs`、`notes/references/api.md`、`notes/scripts/note-images.cjs`、`knowledge-base/references/api.md`、`knowledge-base/scripts/*.cjs`、`meta.json`。
+3. `ima_api.cjs`、`notes/scripts/note-images.cjs`
+   - 请求体可以走 stdin（`ima_api.cjs` 的 body 参数传 `-`），`note-images.cjs` 改用它把 data URL 交给 helper。
+   - 原因：单条 argv 在 Linux 上约 128 KiB 上限，96 KiB 以上的图片会在 `spawnSync` 阶段 `E2BIG` 失败，而脚本本身允许 3 MiB。
+   - 命令行传 body 的旧写法仍然可用，接口语义未变。
+4. 未改动：`notes/references/api.md`、`knowledge-base/references/api.md`、`knowledge-base/scripts/*.cjs`、`meta.json`。
 
 ## 升级方式
 
-上游发新版本时，下载新的 zip，重放上面三处改动，更新 `meta.json` 与本文档的版本号，再升插件版本发布。
+上游发新版本时，下载新的 zip，重放上面四处改动，更新 `meta.json` 与本文档的版本号，再升插件版本发布。

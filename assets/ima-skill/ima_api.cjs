@@ -203,7 +203,9 @@ async function main() {
   }
 
   try {
-    const body = parseBody(rawBody);
+    // `-` reads the body from stdin: a base64 image would otherwise exceed the
+    // per-argument limit of a spawned process.
+    const body = parseBody(rawBody === '-' ? fs.readFileSync(0, 'utf8') : rawBody);
     const options = parseOptions(rawOptions, rest);
     const resp = await imaApi(apiPath, body, options);
     process.stdout.write(resp);

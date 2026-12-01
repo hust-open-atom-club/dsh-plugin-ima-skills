@@ -98,7 +98,9 @@ function isLoopbackAddress(address) {
  */
 function isLocalHostHeader(host) {
   if (typeof host !== 'string' || host.length === 0) return false
-  const name = host.split(':')[0].replace(/^\[|\]$/g, '').toLowerCase()
+  // `[::1]:3000` must yield `::1`, not `[`: split the port off only outside brackets.
+  const bracketed = /^\[([^\]]+)\](?::\d+)?$/.exec(host)
+  const name = (bracketed === null ? host.split(':')[0] : bracketed[1]).toLowerCase()
   return name === 'localhost' || name === '127.0.0.1' || name === '::1'
 }
 

@@ -25,7 +25,7 @@ window.__ModuleLoader__.load({
      * @param {object} [body] - JSON body; omitted for GET.
      * @returns {Promise<Record<string, unknown>>} parsed answer.
      */
-    async function call(path, body) {
+    async function request(path, body) {
       const response = await fetch(`${ROUTE}${path}`, body === undefined
         ? { method: 'GET' }
         : {
@@ -40,6 +40,18 @@ window.__ModuleLoader__.load({
       } catch {
         parsed = { ok: false, error: text.slice(0, 300) }
       }
+      return { response, parsed }
+    }
+
+    /**
+     * Call an endpoint that reports failure as a thrown error.
+     *
+     * @param {string} path - route after the prefix.
+     * @param {object} [body] - JSON body; omitted for GET.
+     * @returns {Promise<Record<string, unknown>>} parsed answer.
+     */
+    async function call(path, body) {
+      const { response, parsed } = await request(path, body)
       if (!response.ok || parsed.ok !== true) {
         throw new Error(typeof parsed.error === 'string' ? parsed.error : `HTTP ${response.status}`)
       }
@@ -196,12 +208,17 @@ window.__ModuleLoader__.load({
       })
 
       const verify = () => run('verify', async () => {
-        const answer = await call('/verify', {})
+        // A rejected credential pair is an ordinary 200 answer with `ok: false`
+        // and its diagnostics, so this path must not go through `call`.
+        const { response, parsed } = await request('/verify', {})
+        if (!response.ok) {
+          throw new Error(typeof parsed.error === 'string' ? parsed.error : `HTTP ${response.status}`)
+        }
         setVerdict({
-          ok: answer.ok === true,
-          text: answer.ok === true
-            ? `连通：HTTP ${answer.httpStatus}，code ${answer.code}，耗时 ${answer.durationMs}ms。`
-            : `未通过：HTTP ${answer.httpStatus}，code ${answer.code ?? '—'}，${String(answer.msg ?? '')}`,
+          ok: parsed.ok === true,
+          text: parsed.ok === true
+            ? `连通：HTTP ${parsed.httpStatus}，code ${parsed.code}，耗时 ${parsed.durationMs}ms。`
+            : `未通过：HTTP ${parsed.httpStatus}，code ${parsed.code ?? '—'}，${String(parsed.msg ?? '')}`,
         })
         await refresh()
       })
