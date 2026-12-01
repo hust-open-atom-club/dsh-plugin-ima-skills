@@ -32,10 +32,12 @@ Client ID 与 API Key 在 https://ima.qq.com/agent-interface 点击「获取API 
 
 在 **插件** 页打开本插件的行页面，有一张「IMA 凭据」卡片：
 
-- 分别显示 Client ID 与 API Key 当前生效的来源（DSH 凭据库 / 环境变量 / `~/.config/ima` 文件）和脱敏预览；
-- 两个输入框只写不读：保存时经 `ctx.credentials.set` 写进 `$DSH_HOME/.credentials.yaml`，页面永远拿不到明文；
+- 顶部一条**生效状态**：当前是哪一层在生效（DSH 凭据库 / 环境变量 / `~/.config/ima` 文件），并写明优先级；
+- 每个字段标出**被覆盖的来源**：例如凭据库里存了值，卡片会指出"已被覆盖：环境变量 …、~/.config/ima 文件"——这是"文件明明能用的密钥突然失效"最常见的原因；
+- 两个输入框只写不读：保存时经 `ctx.credentials.set` 写进 `$DSH_HOME/.credentials.yaml`，页面永远拿不到明文；**覆盖已存值需要二次确认**；
+- 凭据库里还没有这个字段、但环境变量或文件里有值时，出现「从环境变量导入 / 从文件导入」，一键把那份值提升进凭据库（值在 host 内部传递，不经过浏览器）；
 - 「验证连接」用当前生效的凭证调一次 `openapi/note/v1/list_notebook`（`limit=1`，只读），把 HTTP 状态、业务 `code` 与耗时显示出来；
-- 卡片背后的四个 loopback 接口只接受本机回环连接、回环 Host 头与同源请求。
+- 卡片背后的五个 loopback 接口只接受本机回环连接、回环 Host 头与同源请求。
 
 ## 已知边界
 
@@ -52,6 +54,14 @@ Loader 行（`ima-skills`）的 `config` 支持：
 | `baseUrl` | `https://ima.qq.com` | IMA OpenAPI 基址，一般不需要改。 |
 | `timeoutMs` | `30000` | 单次请求超时，上限 `120000`。 |
 | `maxOutputBytes` | `1048576` | 单次返回内容的字节上限，超出会截断并注明。 |
+
+## 开发
+
+```bash
+node --test test/*.test.js
+```
+
+`test/credential-api.test.js` 用假的凭据缝与本地 stub 服务器覆盖三层优先级、被覆盖来源、保存/导入/清除与验证成功/失败两种返回，并断言序列化结果里不出现明文。
 
 ## 安装
 

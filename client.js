@@ -2,12 +2,13 @@
  * IMA plugin - client half.
  *
  * One card on the plugin's own configuration page (`plugins.row.config`, keyed
- * by `<package>#<row id>`). It shows which credential source the `ima` tool
- * currently resolves, lets the user save a Client ID / API Key into the DSH
- * credential store, and runs one read-only IMA request to prove the pair works.
+ * by `<package>#<row id>`). It shows which credential layer is in effect, warns
+ * about layers that are shadowed by a stored value, lets the user save a Client
+ * ID / API Key into the DSH credential store, promote an existing env/file value
+ * into that store, and run one read-only IMA request to prove the pair works.
  *
- * The card never receives a stored value: the host reports only a configured
- * flag, the source label, and a provider-masked preview.
+ * The card never receives a stored value: the host reports only which layers
+ * hold a value, the provider-masked preview, and the source label in effect.
  */
 window.__ModuleLoader__.load({
   id: '@hust-open-atom-club/dsh-plugin-ima-skills',
@@ -17,14 +18,56 @@ window.__ModuleLoader__.load({
 
     const ROUTE = '/dsh-plugin-ima-skills'
     const STATUS_URL = 'https://ima.qq.com/agent-interface'
+    const FIELDS = [
+      { key: 'clientId', label: 'Client ID', placeholder: '粘贴 Client ID', secret: false },
+      { key: 'apiKey', label: 'API Key', placeholder: '粘贴 API Key', secret: true },
+    ]
 
     /**
-     * Call one of the plugin's loopback endpoints.
+     * Turn one effective-source label into words a user can act on.
      *
-     * @param {string} path - route after the prefix.
-     * @param {object} [body] - JSON body; omitted for GET.
-     * @returns {Promise<Record<string, unknown>>} parsed answer.
+     * @param {string | null | undefined} source - host source label.
+     * @returns {string} display label.
      */
+    function sourceLabel(source) {
+      if (typeof source !== 'string' || source === '') return '未配置'
+      // The provider's own layer ids: only `file` is the store it manages.
+      if (source === 'credential:file') return 'DSH 凭据库'
+      if (source === 'credential:env') return '环境变量'
+      if (source === 'credential:project-env') return '.env（项目）'
+      if (source === 'credential:user-env') return '.env（用户）'
+      if (source.startsWith('credential:')) return 'DSH 凭据库'
+      if (source.startsWith('env:')) return `环境变量 ${source.slice('env:'.length)}`
+      if (source.startsWith('file:')) return '~/.config/ima 文件'
+      return source
+    }
+
+    /**
+     * Short label for one non-effective layer.
+     *
+     * @param {string} layer - shadowed layer label from the host.
+     * @returns {string} display label.
+     */
+    function shadowLabel(layer) {
+      if (layer === 'DSH 凭据库') return 'DSH 凭据库'
+      if (layer.startsWith('环境变量 ') || layer.startsWith('.env')) return layer
+      return '~/.config/ima 文件'
+    }
+
+    /**
+     * Name the layer an import would come from.
+     *
+     * @param {{ env?: string | null, dotenv?: string | null, file?: string | null } | undefined} layer - layer labels.
+     * @returns {string | null} button text, or null when there is nothing to import.
+     */
+    function importLabel(layer) {
+      if (layer === undefined) return null
+      if (layer.env != null) return '从环境变量导入'
+      if (layer.dotenv != null) return '从 .env 导入'
+      if (layer.file != null) return '从文件导入'
+      return null
+    }
+
     async function request(path, body) {
       const response = await fetch(`${ROUTE}${path}`, body === undefined
         ? { method: 'GET' }
@@ -73,6 +116,12 @@ window.__ModuleLoader__.load({
       },
       title: { margin: 0, fontSize: '14px', fontWeight: 600 },
       hint: { margin: 0, color: 'var(--dsw-alias-label-secondary)' },
+      banner: {
+        padding: '8px 10px',
+        borderRadius: '8px',
+        border: '1px solid var(--dsw-alias-border-l1)',
+        background: 'var(--dsw-alias-bg-base)',
+      },
       field: { display: 'flex', flexDirection: 'column', gap: '4px' },
       label: { fontWeight: 600 },
       input: {
@@ -106,30 +155,8 @@ window.__ModuleLoader__.load({
       },
       good: { color: 'var(--dsw-alias-state-success-primary)' },
       bad: { color: 'var(--dsw-alias-state-error-primary)' },
+      warn: { color: 'var(--dsw-alias-state-warn-primary)' },
       mono: { fontFamily: 'var(--dsw-font-family-mono, monospace)', fontSize: '12px' },
-    }
-
-    /**
-     * Human-readable description of one credential slot.
-     *
-     * @param {Record<string, unknown> | undefined} info - `describe()` result for the reference.
-     * @param {string | null | undefined} effective - source label actually in effect.
-     * @returns {{ text: string, configured: boolean }} summary.
-     */
-    function describeSlot(info, effective) {
-      const configured = info !== undefined && info.configured === true
-      if (effective === undefined || effective === null) {
-        return { text: configured ? '已保存，但当前未生效' : '未配置', configured }
-      }
-      const where = effective.startsWith('credential:')
-        ? 'DSH 凭据库'
-        : effective.startsWith('env:')
-          ? '环境变量'
-          : effective.startsWith('file:')
-            ? '~/.config/ima 文件'
-            : effective
-      const masked = info !== undefined && typeof info.masked === 'string' ? `（${info.masked}）` : ''
-      return { text: `生效来源：${where}${masked}`, configured: true }
     }
 
     /**
@@ -142,10 +169,10 @@ window.__ModuleLoader__.load({
       const view = props !== null && typeof props === 'object' && props.view === 'summary' ? 'summary' : 'page'
       const [status, setStatus] = React.useState(null)
       const [error, setError] = React.useState(null)
-      const [clientId, setClientId] = React.useState('')
-      const [apiKey, setApiKey] = React.useState('')
+      const [drafts, setDrafts] = React.useState({ clientId: '', apiKey: '' })
       const [busy, setBusy] = React.useState(null)
       const [verdict, setVerdict] = React.useState(null)
+      const [pending, setPending] = React.useState(null)
 
       const refresh = React.useCallback(async () => {
         try {
@@ -169,19 +196,33 @@ window.__ModuleLoader__.load({
         return () => { live = false }
       }, [])
 
-      const ready = status !== null && status.ready === true
-      const store = status === null ? null : status.store
-      const writable = store !== null && store.writable === true
+      const setDraft = (key, value) => setDrafts(current => ({ ...current, [key]: value }))
 
       if (view === 'summary') {
-        const tone = ready ? styles.good : undefined
-        return h('span', { style: tone }, ready ? 'IMA 凭据已配置' : 'IMA 凭据未配置')
+        const ready = status !== null && status.ready === true
+        return h('span', { style: ready ? styles.good : undefined }, ready ? 'IMA 凭据已配置' : 'IMA 凭据未配置')
       }
 
-      const effective = status === null ? {} : (status.effective ?? {})
-      const refs = store === null || store.refs === undefined ? {} : store.refs
-      const clientSlot = describeSlot(refs.IMA_OPENAPI_CLIENTID, effective.clientId)
-      const keySlot = describeSlot(refs.IMA_OPENAPI_APIKEY, effective.apiKey)
+      if (status === null) {
+        // The first `/status` either lands or fails; a failed read must not look
+        // like a read still in flight.
+        return h('div', { style: styles.card },
+          h('p', { style: styles.title }, 'IMA 凭据'),
+          error === null
+            ? h('p', { style: styles.hint }, '正在读取凭据状态…')
+            : h('p', { style: styles.bad }, `读取凭据状态失败：${error}`),
+          error === null ? null : h('button', {
+            style: styles.button,
+            type: 'button',
+            onClick: () => { setError(null); void refresh() },
+          }, '重试'))
+      }
+
+      const store = status.store
+      const writable = store !== null && store.writable === true
+      const effective = status.effective ?? {}
+      const layers = status.layers ?? {}
+      const shadowed = status.shadowed ?? {}
 
       /**
        * Run one action and keep the card's notices in step.
@@ -193,6 +234,7 @@ window.__ModuleLoader__.load({
         setBusy(name)
         setError(null)
         setVerdict(null)
+        setPending(null)
         try {
           await work()
         } catch (failure) {
@@ -202,9 +244,22 @@ window.__ModuleLoader__.load({
         }
       }
 
-      const clear = (field, label) => run(`clear:${field}`, async () => {
-        setStatus(await call('/clear', { field }))
-        setVerdict({ ok: true, text: `已清除 ${label}。` })
+      const saveField = (field, value) => run(`save:${field.key}`, async () => {
+        const next = await call('/save', { [field.key]: value.trim() })
+        setStatus(next)
+        setDraft(field.key, '')
+        setVerdict({ ok: true, text: `${field.label} 已保存到 DSH 凭据库，下一次调用立即生效。` })
+      })
+
+      const importField = (field) => run(`import:${field.key}`, async () => {
+        const next = await call('/import', { field: field.key })
+        setStatus(next)
+        setVerdict({ ok: true, text: `${field.label} 已从现有来源导入到 DSH 凭据库。` })
+      })
+
+      const clearField = (field) => run(`clear:${field.key}`, async () => {
+        setStatus(await call('/clear', { field: field.key }))
+        setVerdict({ ok: true, text: `已清除 DSH 凭据库中的 ${field.label}。` })
       })
 
       const verify = () => run('verify', async () => {
@@ -223,51 +278,78 @@ window.__ModuleLoader__.load({
         await refresh()
       })
 
-      const field = (label, slot, value, setValue, placeholder, clearField, clearLabel) => h('div', { style: styles.field },
-        h('div', { style: styles.row },
-          h('span', { style: styles.label }, label),
-          h('span', { style: slot.configured ? styles.good : styles.hint }, slot.text)),
-        h('div', { style: styles.row },
-          h('input', {
-            style: styles.input,
-            type: label === 'API Key' ? 'password' : 'text',
-            autoComplete: 'off',
-            spellCheck: false,
-            placeholder: writable ? placeholder : '当前 profile 不支持写入凭据',
-            disabled: !writable,
-            value,
-            onChange: (event) => setValue(event.target.value),
-          }),
-          h('button', {
-            style: styles.button,
-            disabled: !writable || busy !== null || value.trim() === '',
-            onClick: () => run('save', async () => {
-              const next = await call('/save', label === 'API Key' ? { apiKey: value.trim() } : { clientId: value.trim() })
-              setStatus(next)
-              setValue('')
-            }),
-            type: 'button',
-          }, '保存'),
-          h('button', {
-            style: styles.button,
-            disabled: !writable || busy !== null,
-            onClick: () => clear(clearField, clearLabel),
-            type: 'button',
-          }, '清除已存储')))
+      const renderField = (field) => {
+        const layer = layers[field.key]
+        // `stored` is the provider-managed layer only, under either reference
+        // name, so an exported variable or a `.env` entry leaves it false.
+        const stored = layer !== undefined && layer.stored === true
+        const storeMasked = stored && typeof layer.store === 'string' && layer.store !== '已保存' ? layer.store : null
+        const importText = importLabel(layer)
+        const draft = drafts[field.key]
+        const shadow = Array.isArray(shadowed[field.key]) ? shadowed[field.key] : []
+        const confirmable = pending === field.key
 
-      if (store === null) {
-        // The first `/status` either lands or fails; a failed read must not look
-        // like a read still in flight.
-        return h('div', { style: styles.card },
-          h('p', { style: styles.title }, 'IMA 凭据'),
-          error === null
-            ? h('p', { style: styles.hint }, '正在读取凭据状态…')
-            : h('p', { style: styles.bad }, `读取凭据状态失败：${error}`),
-          error === null ? null : h('button', {
-            style: styles.button,
-            type: 'button',
-            onClick: () => { setError(null); void refresh() },
-          }, '重试'))
+        return h('div', { style: styles.field, key: field.key },
+          h('div', { style: styles.row },
+            h('span', { style: styles.label }, field.label),
+            h('span', { style: stored ? styles.good : styles.hint },
+              stored
+                ? `凭据库已存${storeMasked === null ? '' : `（${storeMasked}）`}`
+                : `生效来源：${sourceLabel(effective[field.key])}`),
+            shadow.length === 0
+              ? null
+              : h('span', { style: styles.warn }, `已被覆盖：${shadow.map(shadowLabel).join('、')}`)),
+          h('div', { style: styles.row },
+            h('input', {
+              style: styles.input,
+              type: field.secret ? 'password' : 'text',
+              autoComplete: 'off',
+              spellCheck: false,
+              placeholder: writable ? field.placeholder : '当前 profile 不支持写入凭据',
+              disabled: !writable,
+              value: draft,
+              onChange: (event) => { setPending(null); setDraft(field.key, event.target.value) },
+            }),
+            confirmable
+              ? h('span', { style: styles.row },
+                  h('span', { style: styles.warn }, '这会覆盖已保存的值'),
+                  h('button', {
+                    style: styles.primary,
+                    type: 'button',
+                    disabled: busy !== null,
+                    onClick: () => saveField(field, draft),
+                  }, '确认覆盖'),
+                  h('button', {
+                    style: styles.button,
+                    type: 'button',
+                    disabled: busy !== null,
+                    onClick: () => setPending(null),
+                  }, '取消'))
+              : h('button', {
+                  style: styles.button,
+                  type: 'button',
+                  disabled: !writable || busy !== null || draft.trim() === '',
+                  onClick: () => {
+                    if (stored) setPending(field.key)
+                    else void saveField(field, draft)
+                  },
+                }, '保存'),
+            !stored && importText !== null
+              ? h('button', {
+                  style: styles.button,
+                  type: 'button',
+                  disabled: !writable || busy !== null,
+                  onClick: () => importField(field),
+                }, importText)
+              : null,
+            stored
+              ? h('button', {
+                  style: styles.button,
+                  type: 'button',
+                  disabled: !writable || busy !== null,
+                  onClick: () => clearField(field),
+                }, '清除已存储')
+              : null))
       }
 
       return h('div', { style: styles.card },
@@ -276,11 +358,20 @@ window.__ModuleLoader__.load({
           '在 ', h('a', { href: STATUS_URL, target: '_blank', rel: 'noreferrer', style: { color: 'var(--dsw-alias-brand-primary)' } }, 'ima.qq.com/agent-interface'),
           ' 点「获取API Key」拿到 Client ID 与 API Key。密钥只写不读，保存后不会再显示明文。'),
         !store.available && h('p', { style: styles.bad }, '这个 profile 没有启用凭据存储：请改用 ~/.config/ima 文件或环境变量。'),
-        field('Client ID', clientSlot, clientId, setClientId, '粘贴 Client ID', 'clientId', 'Client ID'),
-        field('API Key', keySlot, apiKey, setApiKey, '粘贴 API Key', 'apiKey', 'API Key'),
+        h('div', { style: styles.banner },
+          h('p', { style: { ...styles.hint, margin: 0 } },
+            '当前生效：',
+            h('strong', { style: styles.good }, `${sourceLabel(effective.clientId)} + ${sourceLabel(effective.apiKey)}`)),
+          h('p', { style: { ...styles.hint, margin: 0 } },
+            '优先级：DSH 凭据库 → 环境变量 → ~/.config/ima 文件。保存过的值会盖住后两层，卡片会指出被覆盖的那一份。')),
+        FIELDS.map(renderField),
         h('div', { style: styles.row },
-          h('button', { style: styles.primary, disabled: busy !== null || status.ready !== true, onClick: verify, type: 'button' },
-            busy === 'verify' ? '验证中…' : '验证连接')),
+          h('button', {
+            style: styles.primary,
+            type: 'button',
+            disabled: busy !== null || status.ready !== true,
+            onClick: verify,
+          }, busy === 'verify' ? '验证中…' : '验证连接')),
         verdict !== null && h('p', { style: verdict.ok ? styles.good : styles.bad }, verdict.text),
         error !== null && h('p', { style: styles.bad }, error),
         h('p', { style: { ...styles.hint, ...styles.mono } },
