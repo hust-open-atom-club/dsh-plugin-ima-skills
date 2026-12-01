@@ -1,0 +1,5 @@
+# Bundle layer for the IMA skills plugin. A profile patch can target the
+# `ima-skills` row id to override this entry later.
+- insert:
+    - id: ima-skills
+      name: '@hust-open-atom-club/dsh-plugin-ima-skills'

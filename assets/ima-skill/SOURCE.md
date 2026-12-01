@@ -1,0 +1,27 @@
+# 来源与改造记录
+
+本目录是腾讯 ima 官方发布的技能包，随本插件一起分发：
+
+- 名称：`ima-skill`（统一的 IMA OpenAPI 技能）
+- 版本：`1.1.10`（见 `meta.json`）
+- 下载地址：<https://app-dl.ima.qq.com/skills/ima-skills-1.1.10.zip>
+- 官方入口：<https://ima.qq.com/agent-interface>（「第1步：复制提示词，发给小龙虾以部署 ima skill」下载的就是这个包）
+- 获取时间：2026-12-01
+- 版权归腾讯 IMA 所有，使用需遵守 ima 的服务条款；本插件不主张对这些文档的任何权利。
+
+## 相对官方包改动
+
+只改了调用约定与凭证章节，接口文档、字段表、错误码、脚本保持原样：
+
+1. `SKILL.md`
+   - 「Credential Check」改为 DSH 的凭证解析说明（凭据库 → 环境变量 → `~/.config/ima`），去掉 OpenClaw 的 `!` 前置命令。
+   - 「API 调用模板」「SKILL Update」改为 `ima` 工具调用约定与统一的返回/错误处理；去掉每日更新检查（版本由插件固定）。
+   - 全局规则第 5 条由 PowerShell 5.1 检测改为「一切请求走 `ima` 工具」；删除仅在 PowerShell 下成立的请求编码章节。
+   - 保留强制 UTF-8 编码规则（notes 写入）。
+2. `notes/SKILL.md`、`knowledge-base/SKILL.md`
+   - 各自在开头加一句映射说明：文档中的 `ima_api "<api_path>" '<body>'` 是等价示意，实际用 `ima` 工具执行。
+3. 未改动：`ima_api.cjs`、`notes/references/api.md`、`notes/scripts/note-images.cjs`、`knowledge-base/references/api.md`、`knowledge-base/scripts/*.cjs`、`meta.json`。
+
+## 升级方式
+
+上游发新版本时，下载新的 zip，重放上面三处改动，更新 `meta.json` 与本文档的版本号，再升插件版本发布。
