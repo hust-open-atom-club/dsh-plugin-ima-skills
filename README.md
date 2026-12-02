@@ -102,6 +102,12 @@ npm trust github @hust-open-atom-club/dsh-plugin-ima-skills \
 
 之后每次发 Release 都由 CI 自动发布并附带 provenance。建议同时在包的 Publishing access 页选择「Require two-factor authentication and disallow tokens」，彻底关掉长期 token 这条路径。
 
+### 排错
+
+- **`npm publish` 报 `404 Not Found - PUT …`**：npm registry 会把「未登录 / 无发布权限」也伪装成 404，并不一定是包名不存在。先 `npm whoami` 确认身份；返回 401 或账号不对时重新 `npm login`（登录会话 token 只有约 2 小时，发布前再登一次）。
+- **`npm publish` 报 `EOTP`**：当前账号启用了 2FA，按提示在浏览器完成验证；CI 发布走 OIDC，不需要这一步。
+- **Release 触发的 workflow 卡在 `Publish`**：先核对 npm 上的 trusted publisher 配置与 `.github/workflows/publish.yml` 是否一致（仓库名、workflow 文件名 `publish.yml`、environment 留空）。
+
 ## 来源与许可
 
 - 插件代码：MIT（见 [LICENSE](LICENSE)），版权行 `Copyright (c) 2026 HUST OpenAtom Club and the dsh-plugin-ima-skills contributors`。
