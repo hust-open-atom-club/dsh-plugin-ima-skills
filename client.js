@@ -1,8 +1,10 @@
 /**
  * IMA plugin - client half.
  *
- * One card on the plugin's own configuration page (`plugins.row.config`, keyed
- * by `<package>#<row id>`). It shows which credential layer is in effect, warns
+ * One card, registered on both plugin-manager seats: the bundle page
+ * (`plugins.bundle.config`, keyed by the package name) and the row page
+ * (`plugins.row.config`, keyed by `<package>#<row id>`). The bundle seat is the
+ * one a user reaches by opening the plugin's card in the Plugins page. It shows which credential layer is in effect, warns
  * about layers that are shadowed by a stored value, lets the user save a Client
  * ID / API Key into the DSH credential store, promote an existing env/file value
  * into that store, and run one read-only IMA request to prove the pair works.
@@ -16,6 +18,8 @@ window.__ModuleLoader__.load({
     const React = require('react')
     const h = React.createElement
 
+    /** Package name; also the key of this bundle's configuration seat. */
+    const PACKAGE = '@hust-open-atom-club/dsh-plugin-ima-skills'
     const ROUTE = '/dsh-plugin-ima-skills'
     const STATUS_URL = 'https://ima.qq.com/agent-interface'
     const FIELDS = [
@@ -381,9 +385,16 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots'],
       apply(ctx) {
+        // The bundle page renders this seat between the description and the
+        // row list, which is where a user lands after clicking the plugin card.
+        ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
+          name: 'plugins.bundle.config',
+          key: PACKAGE,
+        }, CredentialCard))
+        // The row's own page keeps the same card.
         ctx.slots.inject('plugins.row.config', () => ctx.slots.register({
           name: 'plugins.row.config',
-          key: '@hust-open-atom-club/dsh-plugin-ima-skills#ima-skills',
+          key: `${PACKAGE}#ima-skills`,
         }, CredentialCard))
       },
     }
