@@ -11,7 +11,10 @@ name: Publish to npm
 #   Repository: hust-open-atom-club/dsh-plugin-ima-skills
 #   Workflow: publish.yml
 #   Environment: (leave empty)
-# Requires npm >= 11.5.1 and Node >= 22.14 on the runner.
+# npm trusted publishing needs npm >= 11.5.1. Node 24 LTS bundles npm 11.x, so
+# the workflow asserts that floor instead of installing npm@latest: a newer npm
+# can drop support for the runner's Node version (npm 12 already requires
+# Node 22.22.2 or 24.15+, which is why Node 22 plus npm@latest was fragile).
 
 on:
   release:
@@ -34,13 +37,22 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
 
-      - name: Ensure npm supports trusted publishing
+      - name: Check npm supports trusted publishing
         run: |
-          npm install --global npm@latest
           npm --version
           node --version
+          NPM_VERSION="$(npm --version)" node -e '
+          const version = process.env.NPM_VERSION
+          const [major, minor, patch] = version.split(".").map(Number)
+          const ok = major > 11 || (major === 11 && (minor > 5 || (minor === 5 && patch >= 1)))
+          if (!ok) {
+            console.error("npm " + version + " does not support trusted publishing (need >= 11.5.1)")
+            process.exit(1)
+          }
+          console.log("npm " + version + " supports trusted publishing (node " + process.version + ")")
+          '
 
       - name: Require main for manual publishes
         if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
